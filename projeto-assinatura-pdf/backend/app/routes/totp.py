@@ -2,7 +2,7 @@
 from fastapi import APIRouter, Depends, Request, HTTPException
 from sqlalchemy.orm import Session
 from ..database import get_db
-from ..models import User, BackupCode
+from ..models import User, BackupCode, AuditLog
 from ..security.jwt_handler import verify_access_token
 from ..security.totp import generate_secret, encrypt_secret, get_totp_uri, hash_backup_code
 from datetime import datetime, timezone
@@ -43,6 +43,8 @@ def setup_confirm(code: str, request: Request, db: Session = Depends(get_db)):
     secret = decrypt_secret(user.totp_secret_encrypted)
     if verify_totp(secret, code):
         user.totp_enabled = True
+        ip = request.client.host if request and request.client else "0.0.0.0"
+        db.add(AuditLog(user_id=user.id, ip=ip, user_agent=request.headers.get("user-agent",""), action="ativacao_2fa", result="sucesso"))
         db.commit()
         return {"message":"2FA ativado REQ-11"}
     raise HTTPException(status_code=400, detail={"code":"AUTH_017","message":"Código inválido","timestamp": datetime.now(timezone.utc).isoformat()})
@@ -58,5 +60,7 @@ def disable_totp(request: Request, db: Session = Depends(get_db)):
         user.totp_enabled = False
         user.totp_secret_encrypted = None
         db.query(BackupCode).filter(BackupCode.user_id==user.id).delete()
+        ip = request.client.host if request and request.client else "0.0.0.0"
+        db.add(AuditLog(user_id=user.id, ip=ip, user_agent=request.headers.get("user-agent",""), action="desativacao_2fa", result="sucesso"))
         db.commit()
     return {"message":"2FA desativado"}

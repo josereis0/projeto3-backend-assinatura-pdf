@@ -36,8 +36,8 @@ def get_current_user(request: Request, db: Session):
     # REQ-26 ip hash alerta (não rejeita)
     current_ip_hash = hashlib.sha256(request.client.host.encode()).hexdigest()[:16]
     if current_ip_hash != payload.get("ip"):
-        # gera alerta mas não bloqueia
-        pass
+        db.add(AuditLog(user_id=user.id, ip=request.client.host, user_agent=request.headers.get("user-agent",""), action="novo_ip", result="alerta"))
+        db.commit()
     return user, payload
 
 @router.post("/sign")
